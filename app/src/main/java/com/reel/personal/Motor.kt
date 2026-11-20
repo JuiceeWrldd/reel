@@ -1,6 +1,7 @@
 package com.reel.personal
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
@@ -9,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -39,7 +41,8 @@ sealed interface EstadoActualizacion {
 }
 
 /**
- * Motor de descarga: ejecuta yt-dlp (con FFmpeg) dentro del propio celular.
+ * Motor de descarga: ejecuta yt-dlp dentro del propio celular. Sin FFmpeg: video y audio
+ * se unen o separan con MediaMuxer (ver Medios.kt).
  * El celular se conecta directamente a la plataforma; no hay servidores intermedios.
  */
 object Motor {
@@ -92,6 +95,13 @@ object Motor {
         if (_descarga.value is EstadoDescarga.EnCurso) return
         if (_estado.value != EstadoMotor.Listo) return
         _descarga.value = EstadoDescarga.EnCurso(-1f, "Obteniendo información…")
+        Avisos.quitarResultado(app)
+        // Servicio en primer plano: la descarga sigue aunque salgas de la app.
+        try {
+            app.startForegroundService(Intent(app, DescargaServicio::class.java))
+        } catch (_: Exception) {
+            // Si no se puede, la descarga continúa igual mientras la app esté abierta.
+        }
         ambito.launch { ejecutarDescarga(enlace, formato) }
     }
 
@@ -158,6 +168,11 @@ object Motor {
             }
             _descarga.value = EstadoDescarga.EnCurso(-1f, "Guardando…")
             val guardados = finales.map { Galeria.guardar(app, it) }
+            try {
+                Historial.agregar(app, guardados, enlace)
+            } catch (_: Exception) {
+                // Un fallo del historial nunca debe arruinar una descarga ya guardada.
+            }
             _descarga.value = EstadoDescarga.Terminada(guardados, formato, aviso)
         } catch (e: SinAudio) {
             _descarga.value = EstadoDescarga.Fallida("Ese video no tiene audio.", "El archivo descargado no contiene pista de audio.")
@@ -190,6 +205,39 @@ object Motor {
                 EstadoActualizacion.Error(e.message ?: "No se pudo actualizar.")
             }
         }
+    }
+
+    // ─── Aviso de versión nueva del motor ───
+    private const val SIETE_DIAS = 7L * 24 * 60 * 60 * 1000
+    private val _nuevaVersion = MutableStateFlow<String?>(null)
+    /** Versión nueva disponible (para preguntar si se actualiza), o null. */
+    val nuevaVersion: StateFlow<String?> = _nuevaVersion
+
+    /**
+     * Se llama al abrir la app. Si pasaron más de 7 días desde la última revisión, pregunta al
+     * GitHub oficial de yt-dlp si hay versión nueva. NUNCA instala: solo avisa, y tú decides.
+     * Sin tareas en segundo plano: si no hay conexión, se intenta la próxima vez que abras Reel.
+     */
+    fun revisarSiToca() {
+        if (!::app.isInitialized) return
+        ambito.launch {
+            if (estado.first { it != EstadoMotor.Preparando } != EstadoMotor.Listo) return@launch
+            val prefs = app.getSharedPreferences("motor", Context.MODE_PRIVATE)
+            val ahora = System.currentTimeMillis()
+            if (ahora - prefs.getLong("ultima_revision", 0L) < SIETE_DIAS) return@launch
+            try {
+                val ultima = Actualizador.ultimaVersion()
+                prefs.edit().putLong("ultima_revision", ahora).apply()
+                val instalada = _version.value ?: leerVersion() ?: return@launch
+                if (Actualizador.compararVersiones(ultima, instalada) > 0) _nuevaVersion.value = ultima
+            } catch (_: Exception) {
+                // Sin conexión o GitHub no respondió: se revisará la próxima vez.
+            }
+        }
+    }
+
+    fun descartarAviso() {
+        _nuevaVersion.value = null
     }
 
     fun esInstagram(enlace: String): Boolean {

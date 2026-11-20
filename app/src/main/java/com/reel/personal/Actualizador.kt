@@ -21,6 +21,23 @@ object Actualizador {
     private const val SUMAS = "SHA2-256SUMS"
     private const val MAX_BYTES = 40L * 1024 * 1024
 
+    /**
+     * Solo pregunta al GitHub oficial cuál es la última versión publicada. No descarga ni instala nada.
+     * Lanza excepción si no hay conexión.
+     */
+    fun ultimaVersion(): String = JSONObject(String(bajar(API, 2L * 1024 * 1024))).getString("tag_name")
+
+    /** Las versiones de yt-dlp son fechas: "2026.10.26" o "2026.10.26.1". >0 si a es más nueva que b. */
+    fun compararVersiones(a: String, b: String): Int {
+        val x = a.split('.').map { it.toIntOrNull() ?: 0 }
+        val y = b.split('.').map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(x.size, y.size)) {
+            val d = x.getOrElse(i) { 0 } - y.getOrElse(i) { 0 }
+            if (d != 0) return d
+        }
+        return 0
+    }
+
     /** Devuelve un mensaje para mostrar. Lanza excepción con mensaje legible si falla. */
     fun actualizar(contexto: Context): String {
         val prefs = contexto.getSharedPreferences("motor", Context.MODE_PRIVATE)
@@ -33,7 +50,9 @@ object Actualizador {
             throw Exception("No se pudo consultar GitHub. Revisa tu conexión.")
         }
         val etiqueta = json.getString("tag_name")
-        if (etiqueta == prefs.getString("etiqueta", null)) return "Ya tienes la última versión ($etiqueta)."
+        val instalada = Motor.leerVersion() ?: prefs.getString("etiqueta", null)
+        if (instalada != null && compararVersiones(etiqueta, instalada) <= 0)
+            return "Ya tienes la última versión ($instalada)."
 
         var urlBinario: String? = null
         var urlSumas: String? = null

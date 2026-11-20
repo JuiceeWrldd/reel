@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Único permiso: Internet, para descargar directo de cada plataforma.
-         No se pide almacenamiento, contactos, ubicación, cámara ni notificaciones. -->
+    <!-- Internet: para descargar directo de cada plataforma. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Notificaciones: progreso y aviso de "Listo". Se pide al descargar por primera vez. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Servicio en primer plano: seguir descargando aunque salgas de la app. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- No se pide almacenamiento, contactos, ubicación, cámara ni micrófono. -->
 
     <application
         android:name=".ReelApp"
@@ -37,5 +42,11 @@
         <activity
             android:name=".InstagramLoginActivity"
             android:exported="false" />
+
+        <!-- Servicio de descarga en segundo plano. No es accesible desde otras apps. -->
+        <service
+            android:name=".DescargaServicio"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 </manifest>

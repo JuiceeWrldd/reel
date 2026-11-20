@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icono de notificación: el mismo símbolo de Reel, en blanco (Android lo colorea). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M8,3 L8,15 L18,9 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M5,18 h14 a1.5,1.5 0 0 1 0,3 h-14 a1.5,1.5 0 0 1 0,-3 Z" />
+</vector>

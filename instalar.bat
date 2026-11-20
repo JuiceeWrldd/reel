@@ -9,13 +9,13 @@ if not exist "Reel.apk" (
   exit /b 1
 )
 echo Celulares conectados:
-"%ADB%" devices
+"%ADB%" devices -l
 echo.
 echo Si arriba aparece "unauthorized", mira el celular y acepta "Permitir depuracion por USB".
 echo Si no aparece ningun dispositivo, revisa el cable y la guia (GUIA.md).
 echo.
 pause
-"%ADB%" install -r "Reel.apk"
+"%ADB%" -d install -r "Reel.apk"
 if errorlevel 1 (
   echo.
   echo *** La instalacion FALLO. Revisa el mensaje de arriba y la guia. ***

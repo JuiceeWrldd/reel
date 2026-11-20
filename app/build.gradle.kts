@@ -62,8 +62,8 @@ android {
         applicationId = "com.reel.personal"
         minSdk = 29
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
 
         ndk {
             // El Galaxy S22 Ultra es arm64. Con -Pemulador se compila solo x86_64, para probar en el PC.
@@ -103,8 +103,8 @@ android {
     }
 
     packaging {
-        // El motor (Python, FFmpeg) se ejecuta desde la carpeta de librerías nativas:
-        // deben instalarse descomprimidas.
+        // El motor (Python y QuickJS) se ejecuta desde la carpeta de librerías nativas:
+        // deben instalarse descomprimidas. (Reel ya no incluye FFmpeg.)
         jniLibs.useLegacyPackaging = true
     }
 }

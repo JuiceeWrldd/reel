@@ -96,6 +96,7 @@ fun BotonSecundario(
     modifier: Modifier = Modifier,
     color: Color = Paleta.Texto,
     activo: Boolean = true,
+    compacto: Boolean = false,
     alPulsar: () -> Unit,
 ) {
     Box(
@@ -105,9 +106,9 @@ fun BotonSecundario(
             .clip(RoundedCornerShape(16.dp))
             .border(1.dp, Paleta.Borde, RoundedCornerShape(16.dp))
             .clickable(enabled = activo, onClick = alPulsar)
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+            .padding(horizontal = if (compacto) 6.dp else 18.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(texto, color = color, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Text(texto, color = color, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, softWrap = false)
     }
 }

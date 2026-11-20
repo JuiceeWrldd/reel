@@ -1,8 +1,10 @@
 package com.reel.personal
 
+import android.Manifest
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -68,7 +70,10 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) recibir(intent)
+        if (savedInstanceState == null) {
+            recibir(intent)
+            Motor.revisarSiToca() // ¿versión nueva del motor? (como mucho una vez cada 7 días)
+        }
         setContent { TemaReel { Aplicacion(compartido) } }
     }
 
@@ -85,6 +90,15 @@ class MainActivity : ComponentActivity() {
             else Toast.makeText(this, "Lo compartido no contiene ningún enlace.", Toast.LENGTH_LONG).show()
         }
     }
+}
+
+/** true solo la primera vez: Android 13+, permiso no concedido y nunca se preguntó. */
+fun debePedirNotificaciones(c: Context): Boolean =
+    Build.VERSION.SDK_INT >= 33 && !Avisos.permitidas(c) &&
+        !c.getSharedPreferences("ajustes", Context.MODE_PRIVATE).getBoolean("notificaciones_preguntadas", false)
+
+fun marcarNotificacionesPreguntadas(c: Context) {
+    c.getSharedPreferences("ajustes", Context.MODE_PRIVATE).edit().putBoolean("notificaciones_preguntadas", true).apply()
 }
 
 /** Saca el primer enlace web de un texto (las apps suelen compartir "mira esto https://…"). */
@@ -115,6 +129,7 @@ private fun Aplicacion(compartido: MutableState<String?>) {
         }
     }
     BackHandler(pantalla != "inicio") { pantalla = "inicio" }
+    AvisoActualizacion()
 
     Column(
         Modifier
@@ -136,7 +151,10 @@ private fun Aplicacion(compartido: MutableState<String?>) {
                     prefs.edit().putString("formato", it.name).apply()
                 },
                 abrirAjustes = { pantalla = "ajustes" },
+                abrirHistorial = { pantalla = "historial" },
             )
+        } else if (pantalla == "historial") {
+            PantallaHistorial(volver = { pantalla = "inicio" })
         } else {
             PantallaAjustes(volver = { pantalla = "inicio" })
         }
@@ -152,11 +170,48 @@ private fun PantallaInicio(
     formato: Formato,
     alCambiarFormato: (Formato) -> Unit,
     abrirAjustes: () -> Unit,
+    abrirHistorial: () -> Unit,
 ) {
     val contexto = LocalContext.current
     val motor by Motor.estado.collectAsState()
     val descarga by Motor.descarga.collectAsState()
     val enCurso = descarga is EstadoDescarga.EnCurso
+
+    // Primera descarga: se explica para qué sirven las notificaciones antes de pedir el permiso.
+    // Diga lo que diga, la descarga empieza igual.
+    var pendiente by remember { mutableStateOf<Pair<String, Formato>?>(null) }
+    val pedirPermiso = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        pendiente?.let { (url, f) -> Motor.descargar(url, f) }
+        pendiente = null
+    }
+    pendiente?.let { (url, f) ->
+        AlertDialog(
+            onDismissRequest = {},
+            containerColor = Paleta.Tarjeta,
+            title = { Text("Notificaciones") },
+            text = {
+                Text(
+                    "Reel puede seguir descargando aunque salgas de la app. Para eso Android muestra una " +
+                        "notificación con el progreso, y otra cuando el video esté listo (tócala para verlo).\n\n" +
+                        "Solo se usan para eso. Si no las permites, todo funciona igual, pero no verás el aviso.",
+                    fontSize = 14.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    marcarNotificacionesPreguntadas(contexto)
+                    pedirPermiso.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }) { Text("Continuar") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    marcarNotificacionesPreguntadas(contexto)
+                    pendiente = null
+                    Motor.descargar(url, f)
+                }) { Text("Ahora no", color = Paleta.Tenue) }
+            },
+        )
+    }
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -164,6 +219,8 @@ private fun PantallaInicio(
             style = TextStyle(brush = Paleta.Degradado, fontSize = 40.sp, fontWeight = FontWeight.Black),
             modifier = Modifier.weight(1f),
         )
+        BotonSecundario("Historial", alPulsar = abrirHistorial)
+        Spacer(Modifier.width(8.dp))
         BotonSecundario("Ajustes", alPulsar = abrirAjustes)
     }
     Text("Guarda videos de TikTok, X, Instagram, Facebook y más.", color = Paleta.Tenue, fontSize = 15.sp)
@@ -228,7 +285,9 @@ private fun PantallaInicio(
             val enlaceValido = extraerEnlace(enlace.trim()) != null
             if (!enCurso) {
                 BotonPrincipal("Descargar", activo = enlaceValido) {
-                    Motor.descargar(extraerEnlace(enlace.trim())!!, formato)
+                    val url = extraerEnlace(enlace.trim())!!
+                    if (debePedirNotificaciones(contexto)) pendiente = url to formato
+                    else Motor.descargar(url, formato)
                 }
             }
         }
@@ -278,15 +337,14 @@ private fun PantallaInicio(
                 Spacer(Modifier.height(12.dp))
                 Text(a.nombre, fontSize = 14.sp, maxLines = 2)
                 Spacer(Modifier.height(8.dp))
-                BotonSecundario("Abrir", Modifier.fillMaxWidth()) {
-                    try {
-                        contexto.startActivity(
-                            Intent(Intent.ACTION_VIEW)
-                                .setDataAndType(a.uri, a.mime)
-                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        )
-                    } catch (e: Exception) {
-                        Toast.makeText(contexto, "No hay ninguna app para abrir este archivo.", Toast.LENGTH_SHORT).show()
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BotonSecundario("Abrir", Modifier.weight(1f)) {
+                        if (!abrirArchivo(contexto, a.uri, a.mime))
+                            Toast.makeText(contexto, "No hay ninguna app para abrir este archivo.", Toast.LENGTH_SHORT).show()
+                    }
+                    // Menú Compartir de Android: WhatsApp, Telegram, correo…
+                    BotonSecundario("Compartir", Modifier.weight(1f)) {
+                        compartirArchivo(contexto, a.uri, a.mime)
                     }
                 }
             }
@@ -478,6 +536,71 @@ private fun PantallaAjustes(volver: () -> Unit) {
                 }) { Text("Borrar", color = Paleta.Rojo) }
             },
             dismissButton = { TextButton(onClick = { confirmarCierre = false }) { Text("Cancelar", color = Paleta.Tenue) } },
+        )
+    }
+}
+
+// ──────────────────────── Aviso de versión nueva ────────────────────────
+
+/**
+ * Pregunta si quieres actualizar el motor cuando hay versión nueva. Nunca actualiza solo.
+ * Si aceptas, muestra el progreso y el resultado (incluido el aviso si la huella SHA-256 no coincide).
+ */
+@Composable
+private fun AvisoActualizacion() {
+    val nueva by Motor.nuevaVersion.collectAsState()
+    val instalada by Motor.version.collectAsState()
+    val actualizacion by Motor.actualizacion.collectAsState()
+    var mostrarResultado by remember { mutableStateOf(false) }
+
+    nueva?.let { v ->
+        AlertDialog(
+            onDismissRequest = { Motor.descartarAviso() },
+            containerColor = Paleta.Tarjeta,
+            title = { Text("Hay una versión nueva del motor") },
+            text = {
+                Text(
+                    "yt-dlp $v está disponible" + (instalada?.let { " (tienes la $it)" } ?: "") + ".\n\n" +
+                        "Las versiones nuevas arreglan descargas cuando TikTok, Instagram u otros sitios cambian algo. " +
+                        "Se descarga solo del GitHub oficial de yt-dlp y se comprueba su huella SHA-256 antes de instalarla.",
+                    fontSize = 14.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    Motor.descartarAviso()
+                    mostrarResultado = true
+                    Motor.actualizar()
+                }) { Text("Actualizar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { Motor.descartarAviso() }) { Text("Ahora no", color = Paleta.Tenue) }
+            },
+        )
+    }
+
+    if (mostrarResultado) {
+        val trabajando = actualizacion is EstadoActualizacion.Trabajando
+        AlertDialog(
+            onDismissRequest = { if (!trabajando) mostrarResultado = false },
+            containerColor = Paleta.Tarjeta,
+            title = { Text(if (trabajando) "Actualizando el motor…" else "Actualización del motor") },
+            text = {
+                Column {
+                    when (val a = actualizacion) {
+                        EstadoActualizacion.Trabajando, EstadoActualizacion.Reposo -> {
+                            Text("Descargando y verificando la huella…", fontSize = 14.sp)
+                            Spacer(Modifier.height(12.dp))
+                            LinearProgressIndicator(Modifier.fillMaxWidth(), color = Paleta.Rosa, trackColor = Paleta.Borde)
+                        }
+                        is EstadoActualizacion.Hecho -> Text(a.mensaje, color = Paleta.Verde, fontSize = 14.sp)
+                        is EstadoActualizacion.Error -> Text(a.mensaje, color = Paleta.Rojo, fontSize = 14.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                if (!trabajando) TextButton(onClick = { mostrarResultado = false }) { Text("Cerrar") }
+            },
         )
     }
 }
