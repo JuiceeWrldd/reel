@@ -1,0 +1,20 @@
+# Nunca compartir: clave de firma y sus contraseñas
+firma/
+keystore.properties
+*.jks
+*.keystore
+
+# Apps compiladas (se generan con compilar.bat)
+*.apk
+*.aab
+
+# Configuración propia de este computador
+local.properties
+
+# Archivos generados
+.gradle/
+.kotlin/
+build/
+app/build/
+.idea/
+*.iml
