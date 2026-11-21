@@ -3,6 +3,14 @@
    <configuration>
       <verify-metadata>true</verify-metadata>
       <verify-signatures>false</verify-signatures>
+      <!-- Codigo fuente legible de las librerias: Android Studio lo baja solo para mostrarlo en el
+           editor. No entra en la app ni se ejecuta, por eso no necesita huella (recomendacion de Gradle). -->
+      <trusted-artifacts>
+         <trust file=".*-javadoc[.]jar" regex="true"/>
+         <trust file=".*-sources[.]jar" regex="true"/>
+         <!-- Codigo fuente del propio Gradle, tambien solo para el editor -->
+         <trust group="gradle" name="gradle" file="gradle-.*-src[.]zip" regex="true"/>
+      </trusted-artifacts>
    </configuration>
    <components>
       <component group="androidx.activity" name="activity" version="1.13.0">
