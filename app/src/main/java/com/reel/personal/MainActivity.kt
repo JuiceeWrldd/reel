@@ -392,6 +392,65 @@ private fun OpcionFormato(
     }
 }
 
+// ───────────────────────────── Acerca de ─────────────────────────────
+
+/** Nombre, versión, autoría, licencia y agradecimientos. Los enlaces se abren en el navegador del celular. */
+@Composable
+private fun AcercaDe() {
+    val contexto = LocalContext.current
+    val version = remember {
+        try {
+            contexto.packageManager.getPackageInfo(contexto.packageName, 0).versionName
+        } catch (e: Exception) {
+            null
+        }
+    }
+    Tarjeta {
+        Text("Acerca de", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Spacer(Modifier.height(6.dp))
+        Text("Reel" + (version?.let { " · versión $it" } ?: ""), fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
+        Enlace("Hecho por ", "JuiceeWrldd", "https://github.com/JuiceeWrldd")
+        Enlace("Licencia ", "GPL-3.0 · ver el código", "https://github.com/JuiceeWrldd/reel")
+        Spacer(Modifier.height(10.dp))
+        Text("Agradecimientos", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Text(
+            "Reel funciona gracias a dos proyectos de código abierto:",
+            color = Paleta.Tenue, fontSize = 13.sp,
+        )
+        Enlace("•  ", "yt-dlp", "https://github.com/yt-dlp/yt-dlp", " — el motor de descarga")
+        Enlace("•  ", "youtubedl-android", "https://github.com/JunkFood02/youtubedl-android", " — lo hace funcionar en Android")
+    }
+}
+
+/** Una línea con una parte tocable (en rosa) que abre [url] en el navegador. */
+@Composable
+private fun Enlace(antes: String, texto: String, url: String, despues: String = "") {
+    val contexto = LocalContext.current
+    Text(
+        androidx.compose.ui.text.buildAnnotatedString {
+            append(antes)
+            pushStyle(androidx.compose.ui.text.SpanStyle(color = Paleta.Rosa, fontWeight = FontWeight.SemiBold))
+            append(texto)
+            pop()
+            append(despues)
+        },
+        color = Paleta.Tenue,
+        fontSize = 14.sp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable {
+                try {
+                    contexto.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                } catch (e: Exception) {
+                    Toast.makeText(contexto, "No hay un navegador para abrir el enlace.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .padding(vertical = 6.dp),
+    )
+}
+
 // ───────────────────────────── Ajustes ─────────────────────────────
 
 @Composable
@@ -485,12 +544,14 @@ private fun PantallaAjustes(volver: () -> Unit) {
         listOf(
             "Tu celular descarga directo de cada plataforma. No hay servidores intermedios.",
             "Sin anuncios, sin analíticas, sin rastreadores.",
-            "Único permiso: Internet.",
+            "Permisos: Internet, notificaciones y servicio en primer plano. Nada más.",
             "Las cookies de Instagram nunca salen del celular y solo se usan con enlaces de Instagram.",
         ).forEach {
             Text("•  $it", color = Paleta.Tenue, fontSize = 13.sp, modifier = Modifier.padding(vertical = 3.dp))
         }
     }
+
+    AcercaDe()
 
     if (avisoRiesgos) {
         AlertDialog(
